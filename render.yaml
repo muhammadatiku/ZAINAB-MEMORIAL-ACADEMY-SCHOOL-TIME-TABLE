@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: zainab-memorial-academy
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/ping
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Africa/Lagos
+      - key: PROD_MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DOCS_USERNAME
+        value: school-admin
+      - key: DOCS_PASSWORD
+        sync: false
