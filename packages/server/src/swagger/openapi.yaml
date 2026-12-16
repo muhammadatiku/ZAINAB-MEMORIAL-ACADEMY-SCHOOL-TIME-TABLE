@@ -10,7 +10,7 @@ info:
 servers:
   - url: http://localhost:3001/api/v1
     description: Local development server
-  - url: ...
+  - url: https://zmak-timetable-remainder.onrender.com/api/v1
     description: Production server
 
 tags:
