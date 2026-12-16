@@ -1,0 +1,35 @@
+doctype html
+html(lang="en")
+  head
+    meta(charset="utf-8")
+    meta(name="viewport" content="width=device-width, initial-scale=1")
+    meta(name="x-apple-disable-message-reformatting")
+    title= subject
+    style.
+      @media only screen and (max-width: 620px) {
+        .email-shell { width: 100% !important; }
+        .email-content { padding: 28px 22px !important; }
+      }
+  body(style="margin:0;padding:0;background:#f3f4f6;color:#1d2330;font-family:Arial,Helvetica,sans-serif;")
+    table(role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;padding:32px 12px;")
+      tr
+        td(align="center")
+          table.email-shell(role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background:#ffffff;border:1px solid #e1e4ea;border-radius:14px;overflow:hidden;")
+            tr
+              td(align="center" style="background:#954f43;padding:28px 24px 24px;color:#ffffff;")
+                table(role="presentation" cellpadding="0" cellspacing="0" border="0")
+                  tr
+                    td(align="center" width="54" height="54" style="width:54px;height:54px;border:2px solid #f6edb9;border-radius:50%;color:#f6edb9;font-family:Georgia,'Times New Roman',serif;font-size:17px;font-weight:bold;") ZMA
+                p(style="margin:14px 0 4px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:bold;line-height:1.3;")= schoolName
+                p(style="margin:0;color:#f6edb9;font-size:13px;line-height:1.5;")= motto
+            tr
+              td(style="height:5px;background:#f6edb9;font-size:0;line-height:0;") &nbsp;
+            tr
+              td.email-content(style="padding:36px 42px 32px;")
+                p(style="margin:0 0 10px;color:#954f43;font-size:11px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;") School timetable update
+                h1(style="margin:0 0 20px;color:#1d2330;font-family:Georgia,'Times New Roman',serif;font-size:27px;font-weight:normal;line-height:1.3;")= subject
+                pre(style="margin:0;color:#454b56;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.8;white-space:pre-wrap;word-break:break-word;")= message
+            tr
+              td(style="padding:18px 24px;background:#f8f8f9;border-top:1px solid #e1e4ea;text-align:center;")
+                p(style="margin:0;color:#6b7280;font-size:12px;line-height:1.6;") This message was sent by #{schoolName}'s timetable service.
+                p(style="margin:4px 0 0;color:#6b7280;font-size:12px;") Please contact the school office if you need help.
