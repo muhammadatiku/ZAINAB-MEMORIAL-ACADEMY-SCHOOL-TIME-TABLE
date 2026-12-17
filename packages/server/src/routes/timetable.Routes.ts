@@ -4,6 +4,7 @@ import vm from "vm";
 import { fileURLToPath } from "url";
 import { config } from "dotenv";
 import pug from "pug";
+import jwt from "jsonwebtoken";
 import { Router, type Request, type Response } from "express";
 import { connectDB } from "../db/connection";
 import { TimetableState } from "../models/timetableState.model";
@@ -19,6 +20,35 @@ const dataSource = fs.readFileSync(path.join(SERVER_ROOT, "src/data.js"), "utf8"
 const data = vm.runInNewContext(dataSource, { location: { protocol: "", origin: "" } }) as any;
 
 type TimetableState = any;
+type AdminToken = { email: string; role: "admin" };
+
+function getAuthConfiguration() {
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD;
+  const secret = process.env.JWT_SECRET;
+  if (!email || !password || !secret) return null;
+  return { email, password, secret };
+}
+
+function requireAdmin(request: Request, response: Response, next: () => void) {
+  const configuration = getAuthConfiguration();
+  if (!configuration) return response.status(503).json({ error: "Admin authentication is not configured on the server." });
+
+  const authorization = request.headers.authorization;
+  const [scheme, token] = authorization?.split(" ") || [];
+  if (scheme !== "Bearer" || !token) return response.status(401).json({ error: "Authentication required." });
+
+  try {
+    const user = jwt.verify(token, configuration.secret) as AdminToken;
+    if (user.role !== "admin" || user.email !== configuration.email) {
+      return response.status(403).json({ error: "Admin access required." });
+    }
+    response.locals.user = user;
+    return next();
+  } catch {
+    return response.status(401).json({ error: "Session expired. Sign in again." });
+  }
+}
 
 let state: TimetableState;
 let stateStore: "mongodb" | "file" = "file";
@@ -225,9 +255,29 @@ router.get("/openapi.yaml", (_request: Request, response: Response) => {
   response.type("application/yaml").send(fs.readFileSync(spec, "utf8"));
 });
 
-router.get("/state", (_request: Request, response: Response) => response.json(state));
+router.post("/login", (request: Request, response: Response) => {
+  const configuration = getAuthConfiguration();
+  if (!configuration) return response.status(503).json({ error: "Admin authentication is not configured on the server." });
 
-router.put("/state", async (request: Request, response: Response) => {
+  const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
+  const password = typeof request.body?.password === "string" ? request.body.password : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 6) {
+    return response.status(400).json({ error: "Enter a valid email address and a password of at least 6 characters." });
+  }
+  if (email !== configuration.email || password !== configuration.password) {
+    return response.status(401).json({ error: "Email or password is incorrect." });
+  }
+
+  const user: AdminToken = { email, role: "admin" };
+  const token = jwt.sign(user, configuration.secret, { expiresIn: "12h" });
+  return response.json({ token, user });
+});
+
+router.get("/me", requireAdmin, (_request: Request, response: Response) => response.json(response.locals.user));
+
+router.get("/state", requireAdmin, (_request: Request, response: Response) => response.json(state));
+
+router.put("/state", requireAdmin, async (request: Request, response: Response) => {
   if (!request.body || typeof request.body !== "object" || Array.isArray(request.body)) {
     return response.status(400).json({ error: "A timetable state object is required" });
   }
