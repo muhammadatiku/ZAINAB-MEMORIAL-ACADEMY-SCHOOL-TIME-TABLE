@@ -17,22 +17,3 @@ const SLOTS = {
   fri: [["08:10","08:45"],["08:45","09:20"],["09:20","09:55"],["09:55","10:30","Break"],
         ["10:30","11:00"],["11:00","11:30"],["11:30","12:00"]]
 };
-
-// Starting timetable. Each class has 5 days; Mon-Thu have 7 lessons, Friday has 6.
-// Use "/" for two subjects at the same time. A "?" means the handwriting was unclear.
-// Only SS2 is filled so far (from the typed sheet). Fill the rest in the Admin page.
-const SEED = {
-  SS2: [
-    ["BIO","BIO","ENG","MATHS","MATHS","CHEM / LIT","CHEM / LIT"],
-    ["CIVIC","AGRIC / ECONS","AGRIC / ECONS","F.MATHS / GOVT","ISLAMIC","LIVESTOCK / FARMING","LIVESTOCK / FARMING"],
-    ["PHY / HAUSA","ENG","CIVIC","MATHS","MATHS","COMPUTER","COMPUTER"],
-    ["PHY / LIT","ISLAMIC","MATHS","BIO","BIO","EXTRA CURRICULUM","EXTRA CURRICULUM"],
-    ["PHY / HAUSA","PHY / HAUSA","F.MATHS / LIBRARY","ENG","CHEM / ECONS","CHEM / ECONS"]
-  ]
-};
-
-// Demo teacher. Teachers see every lesson, in every class, that matches their subjects.
-const TEACHERS_SEED = [{name:"Demo Teacher", user:"teacher", pass:"teacher123", subjects:["MATHS"], classes:[], phone:"", email:""}];
-
-// The server serves the website, so the site talks to the same address it was opened from.
-const API_URL = location.protocol.startsWith("http") ? location.origin : "";

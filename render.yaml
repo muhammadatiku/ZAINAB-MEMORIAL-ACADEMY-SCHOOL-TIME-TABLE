@@ -11,9 +11,3 @@ services:
         value: Africa/Lagos
       - key: PROD_MONGO_URI
         sync: false
-      - key: JWT_SECRET
-        generateValue: true
-      - key: DOCS_USERNAME
-        value: school-admin
-      - key: DOCS_PASSWORD
-        sync: false

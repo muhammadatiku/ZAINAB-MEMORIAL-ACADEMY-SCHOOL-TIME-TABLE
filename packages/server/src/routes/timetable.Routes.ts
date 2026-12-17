@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import vm from "vm";
@@ -16,34 +15,34 @@ config({ path: path.join(SERVER_ROOT, ".env"), override: true });
 const STATE_FILE = path.join(REPOSITORY_ROOT, "state.json");
 
 const dataSource = fs.readFileSync(path.join(SERVER_ROOT, "src/data.js"), "utf8")
-  + ";({SCHOOL,SLOTS,CLASSES,SEED,TEACHERS_SEED})";
+  + ";({SCHOOL,SLOTS,CLASSES})";
 const data = vm.runInNewContext(dataSource, { location: { protocol: "", origin: "" } }) as any;
 
 type TimetableState = any;
-type Session = { role: "admin" | "student" | "teacher"; name: string; cls?: string; user?: string };
 
 let state: TimetableState;
 let stateStore: "mongodb" | "file" = "file";
 try {
   state = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
 } catch {
-  state = createSeedState();
+  state = createEmptyState();
 }
 
-function createSeedState(): TimetableState {
+function emptyTimetable(classes: string[]): Record<string, string[][]> {
   const tt: Record<string, string[][]> = {};
-  data.CLASSES.forEach((className: string) => {
+  classes.forEach((className: string) => {
     tt[className] = [0, 1, 2, 3, 4].map((day: number) =>
-      data.SEED[className]
-        ? [...data.SEED[className][day]]
-        : Array(day < 4 ? 7 : 6).fill("")
+      Array(day < 4 ? 7 : 6).fill("")
     );
   });
+  return tt;
+}
+
+function createEmptyState(): TimetableState {
   return {
-    tt,
+    tt: emptyTimetable(data.CLASSES),
     classes: [...data.CLASSES],
-    teachers: JSON.parse(JSON.stringify(data.TEACHERS_SEED)),
-    sp: {},
+    teachers: [],
     showPhone: true,
     showEmail: true,
     courses: [],
@@ -52,21 +51,40 @@ function createSeedState(): TimetableState {
   };
 }
 
+function normalizeState(value: TimetableState): TimetableState {
+  const defaults = createEmptyState();
+  const normalized = { ...defaults, ...value };
+  normalized.classes = Array.isArray(value?.classes) ? value.classes : defaults.classes;
+  normalized.tt = { ...emptyTimetable(normalized.classes), ...(value?.tt || {}) };
+  const demoTeacherPresent = Array.isArray(value?.teachers)
+    && value.teachers.some((teacher: any) => teacher.name === "Demo Teacher" && teacher.email === "teacher@zma.local");
+  if (demoTeacherPresent) normalized.tt = emptyTimetable(normalized.classes);
+  normalized.teachers = (value?.teachers || [])
+    .filter((teacher: any) => teacher.name !== "Demo Teacher" || teacher.email !== "teacher@zma.local")
+    .map(({ user: _legacyUser, pass: _legacyPassword, ...teacher }: any) => teacher);
+  delete normalized.adminEmail;
+  delete normalized.adminPass;
+  delete normalized.studentEmails;
+  delete normalized.sp;
+  return normalized;
+}
+
 async function loadState(): Promise<void> {
   const databaseConnected = await connectDB();
   if (!databaseConnected) {
-    state = state || createSeedState();
+    state = normalizeState(state || createEmptyState());
     return;
   }
   stateStore = "mongodb";
 
   const storedState = await TimetableState.findOne({ key: "primary" }).lean();
   if (storedState?.value) {
-    state = storedState.value;
+    state = normalizeState(storedState.value);
+    await TimetableState.updateOne({ key: "primary" }, { $set: { value: state } });
     return;
   }
 
-  state = state || createSeedState();
+  state = normalizeState(state || createEmptyState());
   await TimetableState.updateOne(
     { key: "primary" },
     { $setOnInsert: { value: state } },
@@ -88,6 +106,7 @@ async function persistState(): Promise<void> {
     fs.writeFileSync(STATE_FILE, JSON.stringify(state));
   } catch (error) {
     console.error("Local state save failed:", error instanceof Error ? error.message : error);
+    throw error;
   }
 }
 
@@ -131,8 +150,8 @@ const teaches = (teacher: any, className: string, subject: string) =>
 
 function lessons(teacher: any, day: number) {
   const result: Array<{ s: string; e: string; c: string; p: string }> = [];
-  const slots = day < 4 ? data.SLOTS.mt : data.SLOTS.fri;
-  slots.filter((slot: any[]) => !slot[2]).forEach((slot: string[], index: number) => {
+  const slots: Array<[string, string, string?]> = day < 4 ? data.SLOTS.mt : data.SLOTS.fri;
+  slots.filter(slot => !slot[2]).forEach((slot, index) => {
     state.classes.forEach((className: string) => {
       parts(((state.tt[className] || [])[day] || [])[index]).forEach(subject => {
         if (teaches(teacher, className, subject)) {
@@ -164,7 +183,7 @@ async function alertLoop(): Promise<void> {
     if (!teacher.email) continue;
     const teacherLessons = lessons(teacher, day);
     const notify = async (key: string, subject: string, text: string) => {
-      if (!once(teacher.user + key)) return;
+      if (!once(teacher.email + key)) return;
       try {
         console.log(now.toTimeString().slice(0, 5), await sendMail(teacher.email, subject, text), teacher.email, subject);
       } catch (error) {
@@ -193,39 +212,6 @@ async function alertLoop(): Promise<void> {
   }
 }
 
-const sessions = new Map<string, Session>();
-const attempts = new Map<string, number[]>();
-
-function login(username: string, password: string): Session | null {
-  const normalizedUser = String(username || "").trim().toLowerCase();
-  const normalizedPassword = String(password || "");
-  const className = state.classes.find((item: string) => item.toLowerCase() === normalizedUser);
-
-  if (normalizedUser === "admin" && normalizedPassword === (state.adminPass || "ZMAK123")) {
-    return { role: "admin", name: "Administrator" };
-  }
-  if (className && normalizedPassword === (state.sp[className] || `ZMA-${className}`)) {
-    return { role: "student", name: className, cls: className };
-  }
-  const teacher = state.teachers.find((item: any) =>
-    item.user.toLowerCase() === normalizedUser && item.pass === normalizedPassword
-  );
-  return teacher ? { role: "teacher", name: teacher.name, user: teacher.user } : null;
-}
-
-function roleFilteredState(role: Session["role"]): TimetableState {
-  if (role === "admin") return state;
-  return {
-    ...state,
-    sp: undefined,
-    adminPass: undefined,
-    log: undefined,
-    teachers: state.teachers.map(({ pass, ...teacher }: any) => role === "student"
-      ? { ...teacher, phone: state.showPhone ? teacher.phone : "", email: state.showEmail ? teacher.email : "" }
-      : teacher)
-  };
-}
-
 await loadState();
 setInterval(() => alertLoop().catch(error => console.log(error.message)), 30000);
 
@@ -239,34 +225,14 @@ router.get("/openapi.yaml", (_request: Request, response: Response) => {
   response.type("application/yaml").send(fs.readFileSync(spec, "utf8"));
 });
 
-router.post("/login", (request: Request, response: Response) => {
-  const ip = String(request.headers["x-forwarded-for"] || request.socket.remoteAddress || "unknown");
-  const recent = (attempts.get(ip) || []).filter(timestamp => Date.now() - timestamp < 300000);
-  if (recent.length >= 10) {
-    return response.status(429).json({ error: "Too many attempts. Wait 5 minutes." });
-  }
-  const session = login(request.body?.u, request.body?.p);
-  if (!session) {
-    recent.push(Date.now());
-    attempts.set(ip, recent);
-    return response.status(401).json({ error: "wrong" });
-  }
-  const token = crypto.randomBytes(24).toString("hex");
-  sessions.set(token, session);
-  return response.json({ ...session, token });
-});
-
-router.get("/state", (request: Request, response: Response) => {
-  const session = sessions.get(String(request.headers["x-token"] || ""));
-  if (!session) return response.status(401).json({});
-  return response.json(roleFilteredState(session.role));
-});
+router.get("/state", (_request: Request, response: Response) => response.json(state));
 
 router.put("/state", async (request: Request, response: Response) => {
-  const session = sessions.get(String(request.headers["x-token"] || ""));
-  if (!session || session.role !== "admin") return response.status(401).json({});
+  if (!request.body || typeof request.body !== "object" || Array.isArray(request.body)) {
+    return response.status(400).json({ error: "A timetable state object is required" });
+  }
   const previousState = state;
-  state = request.body;
+  state = normalizeState(request.body);
   try {
     await persistState();
     return response.json({ ok: 1 });
@@ -274,26 +240,6 @@ router.put("/state", async (request: Request, response: Response) => {
     state = previousState;
     console.error("Timetable state save failed:", error instanceof Error ? error.message : error);
     return response.status(500).json({ error: "Could not save timetable state" });
-  }
-});
-
-router.post("/test-email", async (request: Request, response: Response) => {
-  const session = sessions.get(String(request.headers["x-token"] || ""));
-  if (!session || session.role !== "admin") return response.status(401).json({});
-  const recipient = request.body?.to;
-  if (typeof recipient !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.trim())) {
-    return response.status(400).json({ error: "A valid recipient email address is required" });
-  }
-  try {
-    const result = await sendMail(
-      recipient.trim(),
-      "Your email setup is working",
-      "This is a test message from Zainab Memorial Academy.\n\nEmail alerts are ready to reach you."
-    );
-    return response.json({ result });
-  } catch (error) {
-    console.error("Test email delivery failed:", error instanceof Error ? error.message : error);
-    return response.status(502).json({ error: "Email delivery failed. Check the server email configuration and logs." });
   }
 });
 

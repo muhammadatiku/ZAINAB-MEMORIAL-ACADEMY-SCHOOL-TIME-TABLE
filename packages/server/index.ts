@@ -7,8 +7,6 @@ process.env.TZ = process.env.TZ || "Africa/Lagos";
 
 import express from "express";
 import cors from "cors";
-import authRoutes from "./src/routes/auth.Routes";
-import userRoutes from "./src/routes/user.Routes";
 import timetableRoutes from "./src/routes/timetable.Routes";
 import swaggerRoutes from "./src/routes/swagger.Route";
 
@@ -20,9 +18,7 @@ app.use(cors({ origin: true, credentials: true }));
 
 // serve swagger UI at /api/v1/docs
 app.use(`${apiBase}/docs`, swaggerRoutes);
-// Mount routes
-app.use(`${apiBase}/auth`, authRoutes);
-app.use(`${apiBase}/users`, userRoutes);
+// The timetable is directly accessible; there are no account or login routes.
 app.use("/api", timetableRoutes);
 
 const clientDist = path.resolve(serverDirectory, "../client/dist");
