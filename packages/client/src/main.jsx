@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SCHOOL, CLASSES as INITIAL_CLASSES, SLOTS } from "./data";
+import { apiFetch as fetch } from "./api";
 import "./style.css";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
@@ -19,10 +20,12 @@ function minutes(value) { const [h, m] = value.split(":"); return Number(h) * 60
 function dayNow() { return (new Date().getDay() + 6) % 7; }
 function nowMinutes() { const date = new Date(); return date.getHours() * 60 + date.getMinutes(); }
 
-function Header({ theme, onTheme }) {
+function Header({ theme, onTheme, user, onLogout }) {
   return <header>
-    <img src="/logo.png" alt="Zainab Memorial Academy" />
+    <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Zainab Memorial Academy" />
     <div><b>{SCHOOL.name}</b></div>
+    {user && <small>{user.name} · {user.role}</small>}
+    {user && <button className="btn" onClick={onLogout}>Sign out</button>}
     <button className="btn mode" onClick={onTheme}>{theme === "dark" ? "☀️ Light" : "🌙 Dark"}</button>
   </header>;
 }
@@ -66,7 +69,9 @@ function AdminPage({ state, setState, save }) {
   function editTeacher(index) { const teacher = state.teachers[index]; setEditing(index); setTeacherDraft({ name:teacher.name, email:teacher.email || "", subjects:teacher.subjects.join(", "), classes:(teacher.classes || []).join(", "), phone:teacher.phone || "" }); }
 
   const periodCell = (day, index) => <input value={state.tt[activeClass]?.[day]?.[index] || ""} onChange={(event) => {
-    const tt = structuredClone(state.tt); tt[activeClass][day][index] = event.target.value; setState({ ...state, tt });
+    const tt = structuredClone(state.tt);
+    if (!tt[activeClass]) tt[activeClass] = [0,1,2,3,4].map((dayIndex) => Array(dayIndex < 4 ? 7 : 6).fill(""));
+    tt[activeClass][day][index] = event.target.value; setState({ ...state, tt });
   }} />;
 
   return <><div className="row tabs">{tabs.map(([id, label]) => <button key={id} className={`btn ${tab === id ? "pri" : ""}`} onClick={() => setTab(id)}>{label}</button>)}</div>
@@ -81,41 +86,154 @@ function AdminPage({ state, setState, save }) {
   </>;
 }
 
+function AuthPage({ onAuthenticated }) {
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const endpoint = mode === "register" ? "/api/register" : "/api/login";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Authentication failed.");
+      sessionStorage.setItem("zma_tok", result.token);
+      onAuthenticated(result.user);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not authenticate.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return <section className="auth-card card">
+    <p className="eyebrow">STAFF PORTAL</p>
+    <h1>{mode === "register" ? "Create your teacher account" : "Welcome back"}</h1>
+    <p className="mut">{mode === "register" ? "Teacher accounts only. Your timetable access is assigned by an administrator." : "Sign in to open your role-specific dashboard."}</p>
+    <div className="auth-tabs">
+      <button className={`btn ${mode === "login" ? "pri" : ""}`} onClick={() => { setMode("login"); setError(""); }}>Sign in</button>
+      <button className={`btn ${mode === "register" ? "pri" : ""}`} onClick={() => { setMode("register"); setError(""); }}>Register as teacher</button>
+    </div>
+    <form onSubmit={submit}>
+      {mode === "register" && <label>Full name<input autoComplete="name" value={name} onChange={event => setName(event.target.value)} required maxLength={120} /></label>}
+      <label>Email address<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required /></label>
+      <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={event => setPassword(event.target.value)} required minLength={mode === "register" ? 8 : 1} maxLength={mode === "register" ? 128 : undefined} /></label>
+      {error && <p className="err" role="alert">{error}</p>}
+      <button className="btn pri auth-submit" type="submit" disabled={submitting}>{submitting ? "Please wait…" : mode === "register" ? "Create teacher account" : "Sign in"}</button>
+    </form>
+  </section>;
+}
+
+function TeacherPage({ dashboard }) {
+  const groupedLessons = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map(day => ({
+    day,
+    lessons: dashboard.lessons.filter(lesson => lesson.day === day)
+  }));
+  return <div className="teacher-dashboard">
+    <div className="card teacher-welcome"><p className="eyebrow">TEACHER DASHBOARD</p><h1>Hello, {dashboard.teacher.name}</h1>
+      <p className="mut">Your timetable and teaching assignments.</p>
+      {dashboard.teacher.subjects?.length > 0 && <p>{dashboard.teacher.subjects.map(subject => <span className="pill" key={subject}>{subject}</span>)}</p>}
+    </div>
+    {!dashboard.assigned
+      ? <div className="card notice">Your account is ready. An administrator still needs to assign your subjects and classes.</div>
+      : <div className="card"><h2>My timetable</h2>{groupedLessons.map(({ day, lessons: dayLessons }) => <section className="teacher-day" key={day}>
+        <h3>{day}</h3>{dayLessons.length ? <div className="sc"><table><thead><tr><th>Time</th><th>Class</th><th>Subject</th></tr></thead><tbody>{dayLessons.map((lesson, index) => <tr key={`${lesson.s}-${lesson.c}-${index}`}><td>{lesson.s}–{lesson.e}</td><td>{lesson.c}</td><td>{lesson.p}</td></tr>)}</tbody></table></div> : <p className="mut">No assigned periods.</p>}
+      </section>)}</div>}
+  </div>;
+}
+
 function App() {
   const [state, setState] = useState(freshState);
-  const [loading, setLoading] = useState(true);
-  const [saveError, setSaveError] = useState("");
+  const [auth, setAuth] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [pageError, setPageError] = useState("");
   const [theme, setTheme] = useState(() => localStorage.getItem("zma_theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light"));
 
   useEffect(() => { document.documentElement.dataset.theme = theme; document.documentElement.style.setProperty("--pri", SCHOOL.color); document.title = SCHOOL.name; localStorage.setItem("zma_theme", theme); }, [theme]);
 
   useEffect(() => {
-    sessionStorage.removeItem("zma_user");
-    sessionStorage.removeItem("zma_tok");
-    localStorage.removeItem("zma_v1");
-    fetch("/api/state").then(async (response) => {
-      if (!response.ok) throw new Error(`Server returned ${response.status}`);
-      setState(await response.json());
-    }).catch((error) => {
-      console.error("Could not load timetable state:", error);
-      setSaveError("Could not load saved timetable data. Changes may not be saved.");
-    }).finally(() => setLoading(false));
+    const token = sessionStorage.getItem("zma_tok");
+    if (!token) {
+      setCheckingSession(false);
+      return;
+    }
+    fetch("/api/me", { headers: { Authorization: `Bearer ${token}` } }).then(async response => {
+      if (!response.ok) throw new Error("Your session expired. Please sign in again.");
+      setAuth(await response.json());
+    }).catch(error => {
+      sessionStorage.removeItem("zma_tok");
+      setPageError(error.message);
+    }).finally(() => setCheckingSession(false));
   }, []);
+
+  useEffect(() => {
+    if (!auth) return;
+    const token = sessionStorage.getItem("zma_tok");
+    if (!token) return;
+    setLoading(true);
+    setPageError("");
+    const endpoint = auth.role === "admin" ? "/api/state" : "/api/teacher/dashboard";
+    fetch(endpoint, { headers: { Authorization: `Bearer ${token}` } }).then(async response => {
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 401) logout();
+        throw new Error(result.error || `Server returned ${response.status}`);
+      }
+      if (auth.role === "admin") setState(result);
+      return result;
+    }).then(result => {
+      if (auth.role === "teacher") setTeacherDashboard(result);
+    }).catch(error => {
+      console.error("Could not load dashboard:", error);
+      setPageError(error instanceof Error ? error.message : "Could not load dashboard.");
+    }).finally(() => setLoading(false));
+  }, [auth]);
+
+  const [teacherDashboard, setTeacherDashboard] = useState(null);
+
+  function logout() {
+    sessionStorage.removeItem("zma_tok");
+    setAuth(null);
+    setTeacherDashboard(null);
+    setPageError("");
+  }
 
   async function save(next) {
     try {
-      const response = await fetch("/api/state", { method:"PUT", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(next) });
+      const token = sessionStorage.getItem("zma_tok");
+      const response = await fetch("/api/state", { method:"PUT", headers:{ "Content-Type":"application/json", Authorization:`Bearer ${token}` }, body:JSON.stringify(next) });
+      if (response.status === 401) {
+        logout();
+        throw new Error("Session expired. Please sign in again.");
+      }
       if (!response.ok) throw new Error(`Server returned ${response.status}`);
-      setSaveError("");
+      setPageError("");
     } catch (error) {
       console.error("Could not save timetable state:", error);
-      setSaveError("Could not save changes to the server.");
+      setPageError("Could not save changes to the server.");
     }
   }
 
   const footer = [SCHOOL.motto, SCHOOL.address, SCHOOL.phone, SCHOOL.email].filter(Boolean).join(" | ");
-  return <><Header theme={theme} onTheme={() => setTheme(theme === "dark" ? "light" : "dark")} />
-    <main>{saveError && <p className="notice">{saveError}</p>}{loading ? <p className="mut">Loading timetable…</p> : <AdminPage state={state} setState={setState} save={save} />}</main>
+  return <><Header theme={theme} onTheme={() => setTheme(theme === "dark" ? "light" : "dark")} user={auth} onLogout={logout} />
+    <main>{pageError && <p className="notice" role="alert">{pageError}</p>}
+      {checkingSession ? <p className="mut">Checking session…</p>
+        : !auth ? <AuthPage onAuthenticated={setAuth} />
+          : loading ? <p className="mut">Loading dashboard…</p>
+            : auth.role === "admin" ? <AdminPage state={state} setState={setState} save={save} />
+              : teacherDashboard && <TeacherPage dashboard={teacherDashboard} />}
+    </main>
     <footer>{footer}</footer>
   </>;
 }

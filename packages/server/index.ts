@@ -18,7 +18,6 @@ app.use(cors({ origin: true, credentials: true }));
 
 // serve swagger UI at /api/v1/docs
 app.use(`${apiBase}/docs`, swaggerRoutes);
-// The timetable is directly accessible; there are no account or login routes.
 app.use("/api", timetableRoutes);
 
 const clientDist = path.resolve(serverDirectory, "../client/dist");

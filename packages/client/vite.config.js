@@ -12,6 +12,7 @@ const apiPort = process.env.PORT || portMatch?.[1] || portMatch?.[2] || portMatc
 
 export default defineConfig({
   plugins: [react()],
+  base: process.env.VITE_BASE_PATH || "/",
   server: {
     proxy: {
       "/api": `http://127.0.0.1:${apiPort}`

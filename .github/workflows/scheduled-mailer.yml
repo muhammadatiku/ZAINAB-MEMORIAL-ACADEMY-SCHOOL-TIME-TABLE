@@ -1,0 +1,34 @@
+name: Send timetable emails
+
+on:
+  schedule:
+    - cron: "*/5 6-11 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-mailer
+  cancel-in-progress: false
+
+jobs:
+  send-emails:
+    runs-on: ubuntu-latest
+    env:
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      MAILER_TRIGGER_SECRET: ${{ secrets.MAILER_TRIGGER_SECRET }}
+    steps:
+      - name: Trigger scheduled mailer
+        run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "Set the API_BASE_URL Actions variable to the deployed API origin."
+            exit 1
+          fi
+          if [ -z "$MAILER_TRIGGER_SECRET" ]; then
+            echo "Set the MAILER_TRIGGER_SECRET Actions secret."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --request POST \
+            --header "Authorization: Bearer $MAILER_TRIGGER_SECRET" \
+            "${API_BASE_URL%/}/api/internal/scheduled-mailer"

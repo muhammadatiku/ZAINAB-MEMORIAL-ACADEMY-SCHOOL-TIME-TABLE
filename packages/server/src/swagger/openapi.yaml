@@ -5,16 +5,100 @@ info:
   version: 1.0.0
 
 servers:
-  - url: http://localhost:3000/api
+  - url: http://localhost:3001/api
     description: Local timetable server
+  - url: https://zmak-timetable-remainder.onrender.com/api
+    description: Production timetable server
 
 tags:
-  - name: Timetable
+  - name: Authentication
+  - name: Teachers
+  - name: Classes
+  - name: Courses
+  - name: Timetables
+  - name: Timetable State
 
 paths:
+  /login:
+    post:
+      tags: [Authentication]
+      summary: Sign in as an administrator or teacher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Authenticated user, role, and bearer token
+        "401":
+          description: Invalid email or password
+  /teacher/login:
+    post:
+      tags: [Authentication]
+      summary: Sign in as a teacher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Authenticated teacher and bearer token
+        "401":
+          description: Invalid email or password
+  /register:
+    post:
+      tags: [Authentication]
+      summary: Register a teacher account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+      responses:
+        "201":
+          description: Teacher account created
+        "409":
+          description: Email is already registered
+  /me:
+    get:
+      tags: [Authentication]
+      summary: Get the current authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user and role
+  /teacher/dashboard:
+    get:
+      tags: [Authentication]
+      summary: Get the current teacher's assigned lessons
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Teacher assignment and read-only schedule
+        "403":
+          description: Teacher access required
+
   /ping:
     get:
-      tags: [Timetable]
+      tags: [Timetable State]
       summary: Check timetable server health
       responses:
         "200":
@@ -30,7 +114,7 @@ paths:
 
   /openapi.yaml:
     get:
-      tags: [Timetable]
+      tags: [Timetable State]
       summary: Download the OpenAPI specification
       responses:
         "200":
@@ -44,6 +128,8 @@ paths:
     get:
       tags: [Timetable]
       summary: Get timetable state
+      security:
+        - bearerAuth: []
       responses:
         "200":
           description: Current timetable state
@@ -54,6 +140,8 @@ paths:
     put:
       tags: [Timetable]
       summary: Replace timetable state
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -84,8 +172,395 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /teachers:
+    get:
+      tags: [Teachers]
+      summary: List teacher profiles
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Teacher profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Teacher"
+        "403":
+          description: Admin access required
+    post:
+      tags: [Teachers]
+      summary: Create a teacher profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeacherInput"
+      responses:
+        "201":
+          description: Teacher profile created
+        "400":
+          description: Invalid teacher
+        "409":
+          description: Teacher email already exists
+  /teachers/{email}:
+    parameters:
+      - $ref: "#/components/parameters/TeacherEmail"
+    get:
+      tags: [Teachers]
+      summary: Get a teacher profile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Teacher profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Teacher"
+        "404":
+          description: Teacher not found
+    put:
+      tags: [Teachers]
+      summary: Replace a teacher profile
+      description: The email in the body must match the email in the path.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeacherInput"
+      responses:
+        "200":
+          description: Teacher profile updated
+        "400":
+          description: Invalid teacher or email mismatch
+        "404":
+          description: Teacher not found
+    delete:
+      tags: [Teachers]
+      summary: Delete a teacher profile and its registered account
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Teacher deleted
+        "404":
+          description: Teacher not found
+
+  /classes:
+    get:
+      tags: [Classes]
+      summary: List classes
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Class names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+    post:
+      tags: [Classes]
+      summary: Create a class and its empty timetable
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamedResourceInput"
+      responses:
+        "201":
+          description: Class created
+        "400":
+          description: Invalid class name
+        "409":
+          description: Class already exists
+  /classes/{name}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceName"
+    get:
+      tags: [Classes]
+      summary: Get a class
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Class name
+        "404":
+          description: Class not found
+    put:
+      tags: [Classes]
+      summary: Rename a class
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamedResourceInput"
+      responses:
+        "200":
+          description: Class renamed, including its timetable and teacher assignments
+        "404":
+          description: Class not found
+        "409":
+          description: Target class already exists
+    delete:
+      tags: [Classes]
+      summary: Delete a class and its timetable
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Class deleted
+        "404":
+          description: Class not found
+
+  /courses:
+    get:
+      tags: [Courses]
+      summary: List courses
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Course names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+    post:
+      tags: [Courses]
+      summary: Create a course
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamedResourceInput"
+      responses:
+        "201":
+          description: Course created
+        "400":
+          description: Invalid course name
+        "409":
+          description: Course already exists
+  /courses/{name}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceName"
+    get:
+      tags: [Courses]
+      summary: Get a course
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Course name
+        "404":
+          description: Course not found
+    put:
+      tags: [Courses]
+      summary: Rename a course in the catalog, teacher assignments, and timetables
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamedResourceInput"
+      responses:
+        "200":
+          description: Course renamed
+        "404":
+          description: Course not found
+        "409":
+          description: Target course already exists
+    delete:
+      tags: [Courses]
+      summary: Delete a course and remove it from assignments and timetables
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Course deleted
+        "404":
+          description: Course not found
+
+  /timetables:
+    get:
+      tags: [Timetables]
+      summary: List class timetables
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Timetables keyed by class name
+    post:
+      tags: [Timetables]
+      summary: Create a timetable for an existing class that does not have one
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTimetableInput"
+      responses:
+        "201":
+          description: Timetable created
+        "400":
+          description: Invalid class or timetable
+        "409":
+          description: Timetable already exists
+  /timetables/{className}:
+    parameters:
+      - name: className
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Timetables]
+      summary: Get a class timetable
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Class timetable
+        "404":
+          description: Timetable not found
+    put:
+      tags: [Timetables]
+      summary: Replace a class timetable
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimetableInput"
+      responses:
+        "200":
+          description: Timetable updated
+        "400":
+          description: Invalid timetable
+        "404":
+          description: Class not found
+    delete:
+      tags: [Timetables]
+      summary: Delete a class timetable without deleting the class
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Timetable deleted
+        "404":
+          description: Timetable not found
+
 components:
+  parameters:
+    TeacherEmail:
+      name: email
+      in: path
+      required: true
+      schema:
+        type: string
+        format: email
+    ResourceName:
+      name: name
+      in: path
+      required: true
+      schema:
+        type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    TeacherInput:
+      type: object
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        email:
+          type: string
+          format: email
+        subjects:
+          type: array
+          items:
+            type: string
+        classes:
+          type: array
+          items:
+            type: string
+        phone:
+          type: string
+          maxLength: 40
+    NamedResourceInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 80
+    CreateTimetableInput:
+      type: object
+      required: [className]
+      properties:
+        className:
+          type: string
+        timetable:
+          $ref: "#/components/schemas/WeeklyTimetable"
+    TimetableInput:
+      type: object
+      required: [timetable]
+      properties:
+        timetable:
+          $ref: "#/components/schemas/WeeklyTimetable"
+    WeeklyTimetable:
+      type: array
+      description: Five days; seven periods Monday to Thursday and six on Friday.
+      minItems: 5
+      maxItems: 5
+      items:
+        type: array
+        items:
+          type: string
+    Teacher:
+      allOf:
+        - $ref: "#/components/schemas/TeacherInput"
     TimetableState:
       type: object
       description: Complete timetable state
