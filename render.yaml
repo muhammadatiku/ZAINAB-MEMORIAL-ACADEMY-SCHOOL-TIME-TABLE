@@ -27,7 +27,7 @@ services:
     plan: free
     rootDir: packages/client
     buildCommand: npm install && npm run build
-    staticPublishPath: ./dist
+    staticPublishPath: dist
     envVars:
       - key: VITE_API_BASE_URL
         value: https://zmak-timetable-remainder.onrender.com/api

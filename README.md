@@ -43,6 +43,16 @@ The Render Blueprint deploys two separate services: a static React/Vite frontend
 
 The static site is built with `/` as its base path and rewrites unknown routes to `index.html` for client-side navigation. Never put MongoDB credentials, JWT secrets, Brevo keys, or the mailer trigger secret in the static site's environment variables.
 
+If configuring the Render Static Site manually, use these exact settings:
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `packages/client` |
+| Build Command | `npm install && npm run build` |
+| Publish Directory | `dist` |
+
+The publish directory is relative to the root directory. Do not enter `packages/client/` as the publish directory; the build output is `packages/client/dist` from the repository root, or simply `dist` with the client root directory set.
+
 ### Scheduled email alerts
 
 The `Send timetable emails` workflow calls the API's protected `/api/internal/scheduled-mailer` endpoint every five minutes on weekdays, between 06:00 and 11:55 UTC. It uses the configured `API_BASE_URL`, or defaults to `https://zmak-timetable-remainder.onrender.com/api`. The server evaluates timetable times in the `Africa/Lagos` timezone. Enable the master **Alerts switched ON for teachers** setting and the desired digest/start/end alerts in the admin dashboard for emails to be sent.
