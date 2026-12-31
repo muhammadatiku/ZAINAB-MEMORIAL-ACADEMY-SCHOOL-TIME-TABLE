@@ -29,6 +29,8 @@ jobs:
             echo "Set the MAILER_TRIGGER_SECRET Actions secret."
             exit 1
           fi
+          API_BASE_URL="${API_BASE_URL%/}"
+          API_BASE_URL="${API_BASE_URL%/api}"
           curl --fail-with-body --silent --show-error --request POST \
             --header "Authorization: Bearer $MAILER_TRIGGER_SECRET" \
             "${API_BASE_URL%/}/api/internal/scheduled-mailer"

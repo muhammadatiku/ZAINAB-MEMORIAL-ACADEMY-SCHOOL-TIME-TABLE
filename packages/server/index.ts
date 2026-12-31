@@ -20,16 +20,6 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(`${apiBase}/docs`, swaggerRoutes);
 app.use("/api", timetableRoutes);
 
-const clientDist = path.resolve(serverDirectory, "../client/dist");
-app.use(express.static(clientDist));
-app.use((request, response, next) => {
-  if (request.path.startsWith("/api/") || request.path.startsWith("/api/v1/")) return next();
-  if (request.method !== "GET") return next();
-  response.sendFile(path.join(clientDist, "index.html"), error => {
-    if (error) next(error);
-  });
-});
-
 const port = Number(process.env.PORT || 3000);
 app.listen(port, "0.0.0.0", () => {
   console.log(`School timetable server running on port ${port}`);
