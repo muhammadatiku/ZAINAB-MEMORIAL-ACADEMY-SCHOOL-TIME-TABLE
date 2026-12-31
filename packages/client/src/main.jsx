@@ -51,6 +51,26 @@ function App() {
     setPageError("");
   }
 
+  async function requestApi(path, options = {}) {
+    const token = sessionStorage.getItem("zma_tok");
+    const response = await fetch(path, {
+      ...options,
+      headers: {
+        ...options.headers,
+        Authorization: `Bearer ${token}`
+      }
+    });
+    const result = response.status === 204 ? null : await readApiJson(response);
+    if (response.status === 401) {
+      logout();
+      throw new Error("Session expired. Please sign in again.");
+    }
+    if (!response.ok) {
+      throw new Error(result?.error || `Server returned ${response.status}`);
+    }
+    return result;
+  }
+
   useEffect(() => {
     if (!auth) return;
     const token = sessionStorage.getItem("zma_tok");
@@ -74,29 +94,13 @@ function App() {
     }).finally(() => setLoading(false));
   }, [auth]);
 
-  async function save(next) {
-    try {
-      const token = sessionStorage.getItem("zma_tok");
-      const response = await fetch("/api/state", { method:"PUT", headers:{ "Content-Type":"application/json", Authorization:`Bearer ${token}` }, body:JSON.stringify(next) });
-      if (response.status === 401) {
-        logout();
-        throw new Error("Session expired. Please sign in again.");
-      }
-      if (!response.ok) throw new Error(`Server returned ${response.status}`);
-      setPageError("");
-    } catch (error) {
-      console.error("Could not save timetable state:", error);
-      setPageError("Could not save changes to the server.");
-    }
-  }
-
   const footer = [SCHOOL.motto, SCHOOL.address, SCHOOL.phone, SCHOOL.email].filter(Boolean).join(" | ");
   return <><Header theme={theme} onTheme={() => setTheme(theme === "dark" ? "light" : "dark")} user={auth} onLogout={logout} />
     <main>{pageError && <p className="notice" role="alert">{pageError}</p>}
       {checkingSession ? <p className="mut">Checking session…</p>
         : !auth ? <AuthPage onAuthenticated={setAuth} />
           : loading ? <p className="mut">Loading dashboard…</p>
-            : auth.role === "admin" ? <AdminDashboard state={state} setState={setState} save={save} />
+            : auth.role === "admin" ? <AdminDashboard state={state} setState={setState} requestApi={requestApi} />
               : teacherDashboard && <TeacherDashboard dashboard={teacherDashboard} />}
     </main>
     <footer>{footer}</footer>

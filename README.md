@@ -25,7 +25,7 @@ The Render Blueprint deploys two separate services: a static React/Vite frontend
 | Location | Name | Value |
 | --- | --- | --- |
 | Render Static Site environment | `VITE_API_BASE_URL` | Public API URL, for example `https://zmak-timetable-remainder.onrender.com/api` (the `/api` suffix is optional) |
-| Repository Actions **Variables** | `API_BASE_URL` | Public API URL used by the scheduled mailer workflow |
+| Repository Actions **Variables** | `API_BASE_URL` | Optional override for the scheduled mailer; defaults to the Render API URL above |
 | Repository Actions **Secrets** | `MAILER_TRIGGER_SECRET` | The same long random secret configured on the API server |
 | Render/environment | `PROD_MONGO_URI` | MongoDB production connection string |
 | Render/environment | `JWT_SECRET` | Long random authentication signing secret |
@@ -37,7 +37,7 @@ The Render Blueprint deploys two separate services: a static React/Vite frontend
 
 1. Connect the GitHub repository to Render and create a Blueprint deployment from `render.yaml`.
 2. Configure `PROD_MONGO_URI`, `JWT_SECRET`, `BREVO_API_KEY`, `MAIL_FROM`, and `MAILER_TRIGGER_SECRET` on the API service. Do not put secrets in the repository or Docker image.
-3. Confirm the Static Site's `VITE_API_BASE_URL` matches the public API URL, including `/api` if desired. Set the same URL as the GitHub Actions `API_BASE_URL` repository variable for scheduled email alerts.
+3. Confirm the Static Site's `VITE_API_BASE_URL` matches the public API URL, including `/api` if desired. If your API uses a different host, set its URL as the GitHub Actions `API_BASE_URL` repository variable too.
 4. Add `MAILER_TRIGGER_SECRET` as a GitHub Actions repository secret, using the same value as the API service.
 5. Deploy both services. Confirm `/api/ping` is reachable on the API URL, then open the generated Static Site URL.
 
@@ -45,11 +45,11 @@ The static site is built with `/` as its base path and rewrites unknown routes t
 
 ### Scheduled email alerts
 
-The `Send timetable emails` workflow runs weekdays at five-minute intervals. Its schedule uses UTC and the server evaluates timetable times in the `Africa/Lagos` timezone.
+The `Send timetable emails` workflow calls the API's protected `/api/internal/scheduled-mailer` endpoint every five minutes on weekdays, between 06:00 and 11:55 UTC. It uses the configured `API_BASE_URL`, or defaults to `https://zmak-timetable-remainder.onrender.com/api`. The server evaluates timetable times in the `Africa/Lagos` timezone. Enable the master **Alerts switched ON for teachers** setting and the desired digest/start/end alerts in the admin dashboard for emails to be sent.
 
 1. Configure `BREVO_API_KEY`, `MAIL_FROM`, `JWT_SECRET`, and `MAILER_TRIGGER_SECRET` on the API server.
 2. Add the same `MAILER_TRIGGER_SECRET` as a GitHub Actions repository secret.
-3. Add `API_BASE_URL` as a GitHub Actions repository variable.
+3. If the API URL differs from `https://zmak-timetable-remainder.onrender.com/api`, set `API_BASE_URL` as a GitHub Actions repository variable.
 4. Enable the desired digest/start/end alerts in the application's **Alerts** tab.
 5. Use **Actions → Send timetable emails → Run workflow** to trigger it manually.
 

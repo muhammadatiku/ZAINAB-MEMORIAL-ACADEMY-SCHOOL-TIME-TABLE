@@ -81,6 +81,39 @@ export async function deleteTeacherAccount(email: string): Promise<void> {
   localAccounts = nextAccounts;
 }
 
+export async function updateTeacherAccountName(email: string, name: string): Promise<string | null> {
+  if (accountStore === "mongodb") {
+    const account = await Account.findOne({ email, role: "teacher" }).lean();
+    if (!account) return null;
+    await Account.updateOne({ email, role: "teacher" }, { $set: { name } });
+    return account.name;
+  }
+
+  const index = localAccounts.findIndex(account => account.email === email && account.role === "teacher");
+  const account = localAccounts[index];
+  if (!account || account.role !== "teacher") return null;
+  const previousName = account.name;
+  const nextAccounts = [...localAccounts];
+  nextAccounts[index] = { ...account, name };
+  fs.writeFileSync(accountsFile, JSON.stringify(nextAccounts, null, 2));
+  localAccounts = nextAccounts;
+  return previousName;
+}
+
+export async function removeLegacyDemoAccount(email: string, name: string): Promise<void> {
+  if (accountStore === "mongodb") {
+    await Account.deleteOne({ email, name, role: "teacher" });
+    return;
+  }
+
+  const nextAccounts = localAccounts.filter(account =>
+    !(account.email === email && account.name === name && account.role === "teacher")
+  );
+  if (nextAccounts.length === localAccounts.length) return;
+  fs.writeFileSync(accountsFile, JSON.stringify(nextAccounts, null, 2));
+  localAccounts = nextAccounts;
+}
+
 function isAuthUser(value: unknown): value is AuthUser {
   if (!value || typeof value !== "object") return false;
   const user = value as Record<string, unknown>;

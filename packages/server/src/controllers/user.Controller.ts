@@ -3,7 +3,8 @@ import {
   deleteTeacherAccount,
   findAccount,
   findTeacherAccount,
-  saveTeacherAccount
+  saveTeacherAccount,
+  updateTeacherAccountName
 } from "./auth.Controller";
 import type { TeacherAccount } from "./auth.Controller";
 
@@ -92,7 +93,19 @@ export function createUserController({ getTeachers, saveTeachers }: UserControll
     try {
       const nextTeachers = [...teachers];
       nextTeachers[index] = teacher;
-      await saveTeachers(nextTeachers);
+      const previousAccountName = await updateTeacherAccountName(email, teacher.name);
+      try {
+        await saveTeachers(nextTeachers);
+      } catch (error) {
+        if (previousAccountName !== null) {
+          try {
+            await updateTeacherAccountName(email, previousAccountName);
+          } catch (restoreError) {
+            console.error("Could not restore teacher account after update failed:", restoreError instanceof Error ? restoreError.message : restoreError);
+          }
+        }
+        throw error;
+      }
       return response.json(teacher);
     } catch (error) {
       console.error("Teacher update failed:", error instanceof Error ? error.message : error);

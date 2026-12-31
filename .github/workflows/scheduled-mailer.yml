@@ -16,7 +16,7 @@ jobs:
   send-emails:
     runs-on: ubuntu-latest
     env:
-      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      API_BASE_URL: ${{ vars.API_BASE_URL || 'https://zmak-timetable-remainder.onrender.com/api' }}
       MAILER_TRIGGER_SECRET: ${{ secrets.MAILER_TRIGGER_SECRET }}
     steps:
       - name: Trigger scheduled mailer
@@ -31,6 +31,9 @@ jobs:
           fi
           API_BASE_URL="${API_BASE_URL%/}"
           API_BASE_URL="${API_BASE_URL%/api}"
-          curl --fail-with-body --silent --show-error --request POST \
+          curl --fail-with-body --silent --show-error \
+            --retry 5 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 20 --max-time 120 \
+            --request POST \
             --header "Authorization: Bearer $MAILER_TRIGGER_SECRET" \
             "${API_BASE_URL%/}/api/internal/scheduled-mailer"

@@ -9,6 +9,7 @@ import { connectDB } from "../db/connection";
 import { TimetableState } from "../models/timetableState.model";
 import {
   initializeAccountStore,
+  removeLegacyDemoAccount,
   requireAdmin,
   requireTeacher,
 } from "../controllers/auth.Controller";
@@ -87,8 +88,12 @@ function normalizeState(value: TimetableState): TimetableState {
   normalized.teachers = (value?.teachers || [])
     .filter(
       (teacher: any) =>
-        teacher.name !== "Demo Teacher" ||
-        teacher.email !== "teacher@zma.local",
+        !(
+          (teacher.name === "Demo Teacher" &&
+            teacher.email === "teacher@zma.local") ||
+          (teacher.name === "ADMIN ADMIN" &&
+            teacher.email === "user@app.com")
+        ),
     )
     .map(
       ({ user: _legacyUser, pass: _legacyPassword, ...teacher }: any) =>
@@ -104,6 +109,8 @@ function normalizeState(value: TimetableState): TimetableState {
 async function loadState(): Promise<void> {
   const databaseConnected = await connectDB();
   initializeAccountStore(databaseConnected, ACCOUNTS_FILE);
+  await removeLegacyDemoAccount("user@app.com", "ADMIN ADMIN");
+  await removeLegacyDemoAccount("teacher@zma.local", "Demo Teacher");
   if (!databaseConnected) {
     state = normalizeState(state || createEmptyState());
     return;

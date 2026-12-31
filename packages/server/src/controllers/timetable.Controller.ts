@@ -123,7 +123,18 @@ export function createTimetableController({
     try {
       const tt = { ...state.tt };
       delete tt[current];
-      await commitState({ ...state, classes: state.classes.filter((item: string) => item !== current), tt });
+      const teachers = state.teachers.map((teacher: any) => ({
+        ...teacher,
+        classes: (teacher.classes || []).filter(
+          (className: string) => className.toUpperCase() !== name,
+        ),
+      }));
+      await commitState({
+        ...state,
+        classes: state.classes.filter((item: string) => item !== current),
+        teachers,
+        tt,
+      });
       return response.status(204).end();
     } catch (error) {
       console.error("Class deletion failed:", error instanceof Error ? error.message : error);
